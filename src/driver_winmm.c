@@ -880,6 +880,7 @@ int WinMMDrv_MIDI_Init(midifuncs * funcs, const char *params)
         return WinMMErr_Error;
     }
 
+    midiDeviceID = MIDI_MAPPER;
     rv = midiStreamOpen(&midiStream, &midiDeviceID, 1, (DWORD_PTR) 0, (DWORD_PTR) 0, CALLBACK_NULL);
     if (rv != MMSYSERR_NOERROR) {
         CloseHandle(midiMutex);
@@ -901,6 +902,7 @@ int WinMMDrv_MIDI_Init(midifuncs * funcs, const char *params)
     funcs->SysEx = Func_SysEx;
 
     midiInstalled = TRUE;
+    midiLastDivision = 0;
     
     return WinMMErr_Ok;
 }
