@@ -62,7 +62,7 @@ int CD_Init(int SoundCard)
     if (SoundCard == ASS_AutoDetect) {
         mincard = ASS_NoSound + 1;
         maxcard = ASS_NumSoundCards - 1;
-    } else if (SoundCard < 0 || SoundCard >= ASS_NumSoundCards) {
+    } else if (SoundCard < ASS_NoSound || SoundCard >= ASS_NumSoundCards) {
         ErrorCode = CD_InvalidCard;
         return CD_Error;
     } else {
@@ -88,6 +88,9 @@ int CD_Init(int SoundCard)
         // A failure to autodetect falls back to no sound.
         ASS_CDSoundDriver = ASS_NoSound;
         return CD_Ok;
+    } else if (card > maxcard) {
+        ErrorCode = CD_InvalidCard;
+        return CD_Error;
     }
 
     ErrorCode = CD_DriverError;
@@ -107,41 +110,66 @@ const char * CD_GetCurrentDriverName(void)
 
 void CD_Shutdown(void)
 {
-    SoundDriver_CD_Shutdown();
+    if (ASS_CDSoundDriver >= ASS_NoSound)
+        {
+        SoundDriver_CD_Shutdown();
+        }
 }
 
 int CD_Play(int track, int loop)
 {
     int err;
     
-    err = SoundDriver_CD_Play(track, loop);
-    if (err != CD_Ok) {
-        // the actual error string will be obtained from the driver
-        ErrorCode = CD_DriverError;
+    if (ASS_CDSoundDriver >= ASS_NoSound)
+        {
+        err = SoundDriver_CD_Play(track, loop);
+        if (err != CD_Ok)
+            {
+            // the actual error string will be obtained from the driver
+            ErrorCode = CD_DriverError;
+            return CD_Error;
+            }
+        }
+    else
+        {
+        ErrorCode = CD_InvalidCard;
         return CD_Error;
-    }
+        }
 
     return CD_Ok;
 }
 
 void CD_Stop(void)
 {
-    SoundDriver_CD_Stop();
+    if (ASS_CDSoundDriver >= ASS_NoSound)
+        {
+        SoundDriver_CD_Stop();
+        }
 }
 
 void CD_Pause(int pauseon)
 {
-    SoundDriver_CD_Pause(pauseon);
+    if (ASS_CDSoundDriver >= ASS_NoSound)
+        {
+        SoundDriver_CD_Pause(pauseon);
+        }
 }
 
 int CD_IsPlaying(void)
 {
-    return SoundDriver_CD_IsPlaying();
+    if (ASS_CDSoundDriver >= ASS_NoSound)
+        {
+        return SoundDriver_CD_IsPlaying();
+        }
+    return 0;
 }
 
 void CD_SetVolume(int volume)
 {
-    SoundDriver_CD_SetVolume(volume);
+    if (ASS_CDSoundDriver >= ASS_NoSound)
+        {
+        SoundDriver_CD_SetVolume(volume);
+        }
 }
 
 // vim:ts=4:expandtab:

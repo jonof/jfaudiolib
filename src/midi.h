@@ -55,6 +55,8 @@ enum MIDI_Errors
 
 extern char MIDI_PatchMap[ 128 ];
 
+int  MIDI_Init( int card, midifuncs *, const char *params );
+void MIDI_Shutdown( void );
 void MIDI_RerouteMidiChannel( int channel, int ( *function )( int event, int c1, int c2 ) );
 int  MIDI_AllNotesOff( void );
 void MIDI_SetUserChannelVolume( int channel, int volume );

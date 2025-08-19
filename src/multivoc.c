@@ -2948,13 +2948,20 @@ int MV_Init
 
    MV_SetReverseStereo( FALSE );
 
-   ASS_PCMSoundDriver = soundcard;
-
-   // Initialize the sound card
-   status = SoundDriver_PCM_Init(MixRate, numchannels, samplebits, initdata);
-   if ( status != MV_Ok ) {
+   if (!SoundDriver_IsPCMSupported(soundcard))
+      {
       MV_SetErrorCode( MV_DriverError );
-   }
+      }
+   else
+      {
+      // Initialize the sound card
+      ASS_PCMSoundDriver = soundcard;
+      status = SoundDriver_PCM_Init(MixRate, numchannels, samplebits, initdata);
+      if ( status != MV_Ok )
+         {
+         MV_SetErrorCode( MV_DriverError );
+         }
+      }
 
    if ( MV_ErrorCode != MV_Ok )
       {

@@ -44,6 +44,7 @@ typedef enum
    ASS_ALSA,
    ASS_SDL,
    ASS_NumSoundCards,
+   ASS_Undefined = -1,
    ASS_AutoDetect = -2
    } soundcardnames;
 

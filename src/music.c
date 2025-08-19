@@ -125,9 +125,9 @@ int MUSIC_Init
       mincard = ASS_NoSound + 1;
       maxcard = ASS_NumSoundCards - 1;
       }
-   else if (SoundCard < 0 || SoundCard >= ASS_NumSoundCards)
+   else if (SoundCard < ASS_NoSound || SoundCard >= ASS_NumSoundCards)
       {
-      MUSIC_ErrorCode = MUSIC_InvalidCard;
+      MUSIC_SetErrorCode(MUSIC_InvalidCard);
       return MUSIC_Error;
       }
    else
@@ -147,8 +147,7 @@ int MUSIC_Init
          ASS_Message("MUSIC_Init: trying %s\n", SoundDriver_GetName(card));
          }
 
-      ASS_MIDISoundDriver = card;
-      status = SoundDriver_MIDI_Init(&MUSIC_MidiFunctions, params);
+      status = MIDI_Init(card, &MUSIC_MidiFunctions, params);
       if (status == MUSIC_Ok)
          {
          MIDI_SetMidiFuncs( &MUSIC_MidiFunctions );
@@ -159,12 +158,20 @@ int MUSIC_Init
    if (SoundCard == ASS_AutoDetect)
       {
       // A failure to autodetect falls back to no sound.
-      ASS_MIDISoundDriver = ASS_NoSound;
-      MIDI_SetMidiFuncs( &MUSIC_MidiFunctions );
-      return MUSIC_Ok;
+      status = MIDI_Init(ASS_NoSound, &MUSIC_MidiFunctions, params);
+      if (status == MUSIC_Ok)
+         {
+         MIDI_SetMidiFuncs( &MUSIC_MidiFunctions );
+         return MUSIC_Ok;
+         }
+      }
+   else if (card > maxcard)
+      {
+      MUSIC_SetErrorCode(MUSIC_InvalidCard);
+      return MUSIC_Error;
       }
 
-   MUSIC_ErrorCode = MUSIC_DriverError;
+   MUSIC_SetErrorCode(MUSIC_DriverError);
    return MUSIC_Error;
    }
 
@@ -188,26 +195,43 @@ int MUSIC_Shutdown
       MUSIC_StopFade();
       }*/
 
-   if (ASS_MIDISoundDriver >= 0) {
-      SoundDriver_MIDI_Shutdown();
-   }
+   MIDI_Shutdown();
 
    return MUSIC_Ok;
    }
 
-int MUSIC_GetCurrentDriver(void)
-{
-    return ASS_MIDISoundDriver;
-}
 
-const char *MUSIC_GetCurrentDriverName(void)
-{
-    if (ASS_MIDISoundDriver < 0) {
-        return "(none)";
-    }
+/*---------------------------------------------------------------------
+   Function: MUSIC_GetCurrentDriver
 
-    return SoundDriver_GetName(ASS_MIDISoundDriver);
-}
+   Returns the current driver identifier.
+---------------------------------------------------------------------*/
+
+int MUSIC_GetCurrentDriver
+   (
+   void
+   )
+
+   {
+   return ASS_MIDISoundDriver;
+   }
+
+
+/*---------------------------------------------------------------------
+   Function: MUSIC_GetCurrentDriverName
+
+   Returns a human description of the current driver.
+---------------------------------------------------------------------*/
+
+const char *MUSIC_GetCurrentDriverName
+   (
+   void
+   )
+
+   {
+   return SoundDriver_GetName(ASS_MIDISoundDriver);
+   }
+
 
 /*---------------------------------------------------------------------
    Function: MUSIC_SetMaxFMMidiChannel

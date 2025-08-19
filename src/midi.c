@@ -107,6 +107,45 @@ static const unsigned char _GSResetSysex[] =
 
 
 /*---------------------------------------------------------------------
+   Function: MIDI_Init
+
+   Selects which MIDI device to use.
+---------------------------------------------------------------------*/
+
+int MIDI_Init
+   (
+   int card,
+   midifuncs *funcs,
+   const char *params
+   )
+
+   {
+   ASS_MIDISoundDriver = card;
+   return SoundDriver_MIDI_Init(funcs, params);
+   }
+
+
+
+/*---------------------------------------------------------------------
+   Function: FX_Shutdown
+
+   Terminates use of MIDI device.
+---------------------------------------------------------------------*/
+
+void MIDI_Shutdown
+   (
+   void
+   )
+
+   {
+   if (ASS_MIDISoundDriver >= 0)
+      {
+      SoundDriver_MIDI_Shutdown();
+      }
+   }
+
+
+/*---------------------------------------------------------------------
    Function: _MIDI_ReadNumber
 
    Reads a variable length number from a MIDI track.

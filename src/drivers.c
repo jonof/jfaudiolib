@@ -53,9 +53,9 @@
 # include "driver_alsa.h"
 #endif
 
-int ASS_PCMSoundDriver = -1;
-int ASS_CDSoundDriver = -1;
-int ASS_MIDISoundDriver = -1;
+int ASS_PCMSoundDriver = ASS_Undefined;
+int ASS_CDSoundDriver = ASS_Undefined;
+int ASS_MIDISoundDriver = ASS_Undefined;
 
 #define UNSUPPORTED_PCM         0,0,0,0,0,0
 #define UNSUPPORTED_CD          0,0,0,0,0,0,0
@@ -283,21 +283,29 @@ static struct {
 
 int SoundDriver_IsPCMSupported(int driver)
 {
+    if (driver < ASS_NoSound || driver >= ASS_NumSoundCards) return 0;
 	return (SoundDrivers[driver].PCM_Init != 0);
 }
 
 int SoundDriver_IsCDSupported(int driver)
 {
+    if (driver < ASS_NoSound || driver >= ASS_NumSoundCards) return 0;
 	return (SoundDrivers[driver].CD_Init != 0);
 }
 
 int SoundDriver_IsMIDISupported(int driver)
 {
+    if (driver < ASS_NoSound || driver >= ASS_NumSoundCards) return 0;
 	return (SoundDrivers[driver].MIDI_Init != 0);
 }
 
 const char * SoundDriver_GetName(int driver)
 {
+    if (driver == ASS_AutoDetect) {
+        return "(autodetect)";
+    } else if (driver < ASS_NoSound || driver >= ASS_NumSoundCards) {
+        return "(undefined)";
+    }
     return SoundDrivers[driver].DriverName;
 }
 
@@ -311,7 +319,7 @@ int SoundDriver_PCM_GetError(void)
 
 const char * SoundDriver_PCM_ErrorString( int ErrorNumber )
 {
-	if (ASS_PCMSoundDriver < 0 || ASS_PCMSoundDriver >= ASS_NumSoundCards) {
+	if (ASS_PCMSoundDriver < ASS_NoSound || ASS_PCMSoundDriver >= ASS_NumSoundCards) {
 		return "No sound driver selected.";
 	}
 	if (!SoundDriver_IsPCMSupported(ASS_PCMSoundDriver)) {
@@ -330,7 +338,7 @@ int SoundDriver_CD_GetError(void)
 
 const char * SoundDriver_CD_ErrorString( int ErrorNumber )
 {
-	if (ASS_CDSoundDriver < 0 || ASS_CDSoundDriver >= ASS_NumSoundCards) {
+	if (ASS_CDSoundDriver < ASS_NoSound || ASS_CDSoundDriver >= ASS_NumSoundCards) {
 		return "No sound driver selected.";
 	}
 	if (!SoundDriver_IsCDSupported(ASS_CDSoundDriver)) {
@@ -349,7 +357,7 @@ int SoundDriver_MIDI_GetError(void)
 
 const char * SoundDriver_MIDI_ErrorString( int ErrorNumber )
 {
-	if (ASS_MIDISoundDriver < 0 || ASS_MIDISoundDriver >= ASS_NumSoundCards) {
+	if (ASS_MIDISoundDriver < ASS_NoSound || ASS_MIDISoundDriver >= ASS_NumSoundCards) {
 		return "No sound driver selected.";
 	}
 	if (!SoundDriver_IsMIDISupported(ASS_MIDISoundDriver)) {

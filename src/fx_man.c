@@ -127,7 +127,7 @@ int FX_Init
       mincard = ASS_NoSound + 1;
       maxcard = ASS_NumSoundCards - 1;
       }
-   else if (SoundCard < 0 || SoundCard >= ASS_NumSoundCards)
+   else if (SoundCard < ASS_NoSound || SoundCard >= ASS_NumSoundCards)
       {
       FX_SetErrorCode( FX_InvalidCard );
       return FX_Error;
@@ -160,14 +160,17 @@ int FX_Init
    if (SoundCard == ASS_AutoDetect)
       {
       // A failure to autodetect falls back to no sound.
-      card = ASS_NoSound;
-
-      devicestatus = MV_Init( card, mixrate, numvoices, numchannels, samplebits, initdata );
+      devicestatus = MV_Init( ASS_NoSound, mixrate, numvoices, numchannels, samplebits, initdata );
       if ( devicestatus == MV_Ok )
          {
          FX_Installed = TRUE;
          return FX_Ok;
          }
+      }
+   else if (card > maxcard)
+      {
+      FX_SetErrorCode(FX_InvalidCard);
+      return FX_Error;
       }
 
    FX_SetErrorCode( FX_MultiVocError );
@@ -207,19 +210,36 @@ int FX_Shutdown
    }
 
 
-int FX_GetCurrentDriver(void)
-{
-    return ASS_PCMSoundDriver;
-}
+/*---------------------------------------------------------------------
+   Function: FX_GetCurrentDriver
 
-const char *FX_GetCurrentDriverName(void)
-{
-    if (ASS_PCMSoundDriver < 0) {
-        return "(none)";
-    }
+   Returns the current driver identifier.
+---------------------------------------------------------------------*/
 
-    return SoundDriver_GetName(ASS_PCMSoundDriver);
-}
+int FX_GetCurrentDriver
+   (
+   void
+   )
+
+   {
+   return ASS_PCMSoundDriver;
+   }
+
+
+/*---------------------------------------------------------------------
+   Function: FX_GetCurrentDriverName
+
+   Returns a human description of the current driver.
+---------------------------------------------------------------------*/
+
+const char *FX_GetCurrentDriverName
+   (
+   void
+   )
+
+   {
+   return SoundDriver_GetName(ASS_PCMSoundDriver);
+   }
 
 
 /*---------------------------------------------------------------------
