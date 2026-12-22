@@ -32,11 +32,6 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include <time.h>
 #include <string.h>
 #include <stdio.h>
-#ifdef _WIN32
-# include <malloc.h>
-#else
-# include <alloca.h>
-#endif
 #include "sndcards.h"
 #include "drivers.h"
 #include "music.h"
@@ -272,17 +267,24 @@ static void _MIDI_SysEx
    
    if (_MIDI_Funcs->SysEx && _MIDI_SongLoaded)
       {
-      unsigned char *msg;
-      
-      msg = (unsigned char *)alloca(length + 1);
-      
-      msg[0] = MIDI_SYSEX;
-      memcpy(&msg[1], Track->pos, length);
-
       // only send a sysex if it's not a GS reset
-      if (memcmp(msg, _GSResetSysex, sizeof(_GSResetSysex)))
+      if ( (length + 1 != sizeof(_GSResetSysex)) ||
+         memcmp(Track->pos, &_GSResetSysex[1], sizeof(_GSResetSysex) - 1) )
          {
-         _MIDI_Funcs->SysEx(msg, length + 1);
+         unsigned char *msg;
+
+         msg = (unsigned char *)malloc(length + 1);
+         if (msg)
+            {
+            msg[0] = MIDI_SYSEX;
+            memcpy(&msg[1], Track->pos, length);
+
+            _MIDI_Funcs->SysEx(msg, length + 1);
+            }
+         else
+            ASS_Message("_MIDI_SysEx: could not allocate %d bytes\n", length + 1);
+
+         free(msg);
          }
       }
 
