@@ -30,9 +30,11 @@ SOURCES=src/drivers.c \
 include Makefile.shared
 
 ifeq (mingw32,$(findstring mingw32,$(TARGETMACHINE)))
+ EXESUFFIX?=.exe
  SOURCES+= src/driver_directsound.c src/driver_winmm.c src/driver_xaudio2.c
  JFAUDIOLIB_CPPFLAGS+= -Ithird-party/mingw/include -DHAVE_VORBIS -DHAVE_XAUDIO2
 else
+ EXESUFFIX?=
  ifeq (-darwin,$(findstring -darwin,$(TARGETMACHINE)))
   SOURCES+= src/driver_coreaudio.c
   JFAUDIOLIB_LDFLAGS+= -framework Foundation
@@ -62,7 +64,7 @@ endif
 OBJECTS=$(SOURCES:%.c=%.o)
 
 .PHONY: all
-all: $(JFAUDIOLIB) test
+all: $(JFAUDIOLIB) test$(EXESUFFIX)
 
 include Makefile.deps
 
@@ -72,9 +74,9 @@ $(JFAUDIOLIB): $(OBJECTS)
 %.o: %.c
 	$(CC) -c $(JFAUDIOLIB_CPPFLAGS) $(CPPFLAGS) $(CFLAGS) $(JFAUDIOLIB_CFLAGS) $< -o $@
 
-test: src/test.o $(JFAUDIOLIB);
+test$(EXESUFFIX): src/test.o $(JFAUDIOLIB);
 	$(CC) $(JFAUDIOLIB_CPPFLAGS) $(CPPFLAGS) $(CFLAGS) $^ -o $@ $(LDFLAGS) $(JFAUDIOLIB_LDFLAGS) -lm
 
 .PHONY: clean
 clean:
-	-rm -f $(OBJECTS) $(JFAUDIOLIB) src/test.o test
+	-rm -f $(OBJECTS) $(JFAUDIOLIB) src/test.o test$(EXESUFFIX)

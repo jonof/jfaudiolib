@@ -9,8 +9,8 @@ JFAUDIOLIB=libjfaudiolib.a
 JFAUDIOLIB_DIR:=$(dir $(lastword $(MAKEFILE_LIST)))
 JFAUDIOLIB_LDFLAGS=
 
-SDL2CONFIG?=$(shell which sdl2-config || which false)
-PKGCONFIG?=$(shell which pkg-config || which false)
+SDL2CONFIG?=$(shell which sdl2-config 2>/dev/null || which false)
+PKGCONFIG?=$(shell which pkg-config 2>/dev/null || which false)
 
 TARGETMACHINE?=$(strip $(shell $(CC) -dumpmachine))
 export TARGETMACHINE
