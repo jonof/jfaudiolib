@@ -4,12 +4,14 @@ JFAUDIOLIB_HAVE_FLUIDSYNTH=0
 JFAUDIOLIB_HAVE_VORBIS=0
 JFAUDIOLIB_HAVE_XAUDIO2=0
 JFAUDIOLIB_USE_SDLMIXER=0
+JFAUDIOLIB_USE_SDLVER?=
 
 JFAUDIOLIB=libjfaudiolib.a
 JFAUDIOLIB_DIR:=$(dir $(lastword $(MAKEFILE_LIST)))
 JFAUDIOLIB_LDFLAGS=
 
 SDL2CONFIG?=$(shell which sdl2-config 2>/dev/null || which false)
+SDL1CONFIG?=$(shell which sdl-config 2>/dev/null || which false)
 PKGCONFIG?=$(shell which pkg-config 2>/dev/null || which false)
 
 TARGETMACHINE?=$(strip $(shell $(CC) -dumpmachine))
@@ -21,13 +23,34 @@ ifeq (mingw32,$(findstring mingw32,$(TARGETMACHINE)))
  JFAUDIOLIB_HAVE_VORBIS=1
  JFAUDIOLIB_LDFLAGS+= -L$(JFAUDIOLIB_DIR)third-party/mingw/$(TARGETMACHINE)/lib -lvorbisfile -lvorbis -logg
 else
+ ifeq (,$(JFAUDIOLIB_USE_SDLVER))
+  JFAUDIOLIB_USE_SDLVER:=$(shell \
+      { $(PKGCONFIG) --exists sdl3 && echo 3; } || \
+      { { $(PKGCONFIG) --exists sdl2 || $(SDL2CONFIG) --version >/dev/null; } && echo 2; } || \
+      { { $(PKGCONFIG) --exists sdl || $(SDL1CONFIG) --version >/dev/null; } && echo 1; } || \
+      echo 0 \
+  )
+ endif
+ ifeq ($(JFAUDIOLIB_USE_SDLVER),3)
+  JFAUDIOLIB_HAVE_SDL=3
+  JFAUDIOLIB_LDFLAGS+= $(shell $(PKGCONFIG) --libs sdl3)
+ else
+  ifeq ($(JFAUDIOLIB_USE_SDLVER),2)
+   JFAUDIOLIB_HAVE_SDL=2
+   JFAUDIOLIB_LDFLAGS+= $(shell $(PKGCONFIG) --libs sdl2 || $(SDL2CONFIG) --libs)
+  else
+    ifeq ($(JFAUDIOLIB_USE_SDLVER),1)
+     JFAUDIOLIB_HAVE_SDL=1
+     JFAUDIOLIB_LDFLAGS+= $(shell $(PKGCONFIG) --libs sdl || $(SDL1CONFIG) --libs)
+    else
+     JFAUDIOLIB_HAVE_SDL:=$(error No SDL version could be found)
+    endif
+  endif
+ endif
+
  ifeq (yes,$(shell $(PKGCONFIG) --exists vorbisfile && echo yes))
   JFAUDIOLIB_HAVE_VORBIS=1
   JFAUDIOLIB_LDFLAGS+= $(shell $(PKGCONFIG) --libs vorbisfile)
- endif
- ifneq (,$(shell $(SDL2CONFIG) --version))
-  JFAUDIOLIB_HAVE_SDL=2
-  JFAUDIOLIB_LDFLAGS+= $(shell $(SDL2CONFIG) --libs)
  endif
  ifeq (yes,$(shell $(PKGCONFIG) --exists alsa && echo yes))
   JFAUDIOLIB_HAVE_ALSA=1

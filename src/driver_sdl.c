@@ -23,13 +23,19 @@
  */
 
 #if defined(__APPLE__) && defined(HAVE_OSX_FRAMEWORKS)
-# if HAVE_SDL == 2
+# if HAVE_SDL == 3
+#  include <SDL3/SDL.h>
+# elif HAVE_SDL == 2
 #  include <SDL2/SDL.h>
 # else
 #  include <SDL/SDL.h>
 # endif
 #else
-# include "SDL.h"
+# if HAVE_SDL == 3
+#  include "SDL3/SDL.h"
+# else
+#  include "SDL.h"
+# endif
 #endif
 #include "asssys.h"
 #include "driver_sdl.h"
@@ -60,6 +66,19 @@ static SDL_Thread *CDWatchThread = 0;
 static SDL_sem *CDWatchKillSem = 0;
 static int CDLoop = 0;
 static int CDTrack = 0;
+
+#define IS_SDL_ERROR(e) ((e) < 0)
+#define BY_SDL_VER(v1,v2,v3) v1
+
+#elif (SDL_MAJOR_VERSION == 2)
+#define IS_SDL_ERROR(e) ((e) < 0)
+#define BY_SDL_VER(v1,v2,v3) v2
+
+#elif (SDL_MAJOR_VERSION == 3)
+static SDL_AudioStream *AudioStream;
+
+#define IS_SDL_ERROR(e) (!(e))
+#define BY_SDL_VER(v1,v2,v3) v3
 #endif
 
 static char *MixBuffer = 0;
@@ -70,12 +89,21 @@ static int MixBufferUsed = 0;
 static void ( *MixCallBack )( void ) = 0;
 static int SignedOutput = 0;    // SDL wants signed 8-bit, the mixers produce unsigned
 
-static void fillData(void * userdata, Uint8 * ptr, int remaining)
+static void SDLCALL fillData(
+    #if (SDL_MAJOR_VERSION < 3)
+    void * userdata, Uint8 * ptr, int remaining
+    #else
+    void * userdata, SDL_AudioStream *stream, int remaining, int total
+    #endif
+)
 {
     int len;
     char *sptr;
 
     (void)userdata;
+    #if (SDL_MAJOR_VERSION == 3)
+    (void)total;
+    #endif
 
     while (remaining > 0) {
         if (MixBufferUsed == MixBufferSize) {
@@ -98,19 +126,34 @@ static void fillData(void * userdata, Uint8 * ptr, int remaining)
             
             if (SignedOutput) {
                 const Uint32 *s = (const Uint32 *)sptr;
-                Uint32 *d = (Uint32 *)ptr;
-                int i;
-                for (i = len >> 2; i > 0; i--) {
-                    *d++ = *s++ ^ 0x80808080;
-                }
-                for (i = len & ~3; i < len; i++) {
-                    ptr[i] = sptr[i] ^ 0x80;
+                #if (SDL_MAJOR_VERSION == 3)
+                Uint8 *tptr = SDL_stack_alloc(Uint8, len);
+                #endif
+                Uint32 *d = (Uint32 *)BY_SDL_VER(ptr, ptr, tptr);
+                if (d) {
+                    int i;
+                    for (i = len >> 2; i > 0; i--) {
+                        *d++ = *s++ ^ 0x80808080;
+                    }
+                    for (i = len & ~3; i < len; i++) {
+                        BY_SDL_VER(ptr, ptr, tptr)[i] = sptr[i] ^ 0x80;
+                    }
+                    #if (SDL_MAJOR_VERSION == 3)
+                    SDL_PutAudioStreamData(stream, tptr, len);
+                    SDL_stack_free(tptr);
+                    #endif
                 }
             } else {
+                #if (SDL_MAJOR_VERSION < 3)
                 memcpy(ptr, sptr, len);
+                #else
+                SDL_PutAudioStreamData(stream, sptr, len);
+                #endif
             }
-            
+
+            #if (SDL_MAJOR_VERSION < 3)
             ptr += len;
+            #endif
             MixBufferUsed += len;
             remaining -= len;
         }
@@ -179,7 +222,7 @@ const char *SDLDrv_ErrorString( int ErrorNumber )
 
 int SDLDrv_PCM_Init(int * mixrate, int * numchannels, int * samplebits, void * initdata)
 {
-    Uint32 inited;
+    BY_SDL_VER(Uint32, Uint32, SDL_InitFlags) inited;
     int err = 0;
     SDL_AudioSpec spec, actual;
 
@@ -189,7 +232,7 @@ int SDLDrv_PCM_Init(int * mixrate, int * numchannels, int * samplebits, void * i
         SDLDrv_PCM_Shutdown();
     }
 
-    inited = SDL_WasInit(SDL_INIT_EVERYTHING);
+    inited = SDL_WasInit(BY_SDL_VER(SDL_INIT_EVERYTHING, 0, 0));
 
     if (inited == 0) {
         // nothing was initialised
@@ -200,7 +243,7 @@ int SDLDrv_PCM_Init(int * mixrate, int * numchannels, int * samplebits, void * i
         StartedSDLInit |= SDL_INIT_AUDIO;
     }
 
-    if (err < 0) {
+    if (IS_SDL_ERROR(err)) {
         ErrorCode = SDLErr_InitSubSystem;
         return SDLErr_Error;
     }
@@ -220,48 +263,74 @@ int SDLDrv_PCM_Init(int * mixrate, int * numchannels, int * samplebits, void * i
     }
     #endif
 
-    memset(&spec, 0, sizeof(spec));
+    SDL_memset(&spec, 0, sizeof(spec));
+    SDL_memset(&actual, 0, sizeof(actual));
     spec.freq = *mixrate;
-    spec.format = (*samplebits == 8) ? AUDIO_U8 : AUDIO_S16SYS;
+    spec.format = (*samplebits == 8) ?
+        BY_SDL_VER(AUDIO_U8, AUDIO_U8, SDL_AUDIO_U8) :
+        BY_SDL_VER(AUDIO_S16SYS, AUDIO_S16SYS, SDL_AUDIO_S16);
     spec.channels = *numchannels;
-    spec.callback = fillData;
-    spec.userdata = 0;
 
-    // Mix buffer to be a power of 2, min 512 samples, and 4096 samples at 48kHz.
-    spec.samples = 512;
-    while (spec.samples < (4096 * *mixrate / 48000))
-        spec.samples += spec.samples;
+    #if (SDL_MAJOR_VERSION < 3)
+    {
+        spec.callback = fillData;
+        spec.userdata = 0;
 
-    memset(&actual, 0, sizeof(actual));
+        // Mix buffer to be a power of 2, min 512 samples, and 4096 samples at 48kHz.
+        spec.samples = 512;
+        while (spec.samples < (4096 * *mixrate / 48000))
+            spec.samples += spec.samples;
 
-    err = SDL_OpenAudio(&spec, &actual);
-    if (err < 0) {
+        err = SDL_OpenAudio(&spec, &actual);
+    }
+    #else
+    {
+        err = true;
+        AudioStream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, fillData, NULL);
+        if (!AudioStream) err = false;
+        else SDL_memcpy(&actual, &spec, sizeof(spec));
+    }
+    #endif
+    if (IS_SDL_ERROR(err)) {
         ErrorCode = SDLErr_OpenAudio;
         return SDLErr_Error;
     }
 
+    #if (SDL_MAJOR_VERSION < 3)
     if (actual.freq == 0 || actual.channels == 0) {
         // hack for when SDL said it opened the audio, but clearly didn't
         SDL_CloseAudio();
         ErrorCode = SDLErr_OpenAudio;
         return SDLErr_Error;
     }
+    #endif
 
     err = 0;
 
     *mixrate = actual.freq;
-    if (actual.format == AUDIO_U8 || actual.format == AUDIO_S8 || actual.format == AUDIO_S16SYS) {
+    if (
+        actual.format == BY_SDL_VER(AUDIO_U8, AUDIO_U8, SDL_AUDIO_U8) ||
+        actual.format == BY_SDL_VER(AUDIO_S8, AUDIO_S8, SDL_AUDIO_S8) ||
+        actual.format == BY_SDL_VER(AUDIO_S16SYS, AUDIO_S16SYS, SDL_AUDIO_S16)
+    ) {
         *samplebits = actual.format & 0xff;
-        SignedOutput = actual.format == AUDIO_S8;
+        SignedOutput = actual.format ==  BY_SDL_VER(AUDIO_S8, AUDIO_S8, SDL_AUDIO_S8);
     } else {
         const char *format;
         switch (actual.format) {
+            #if (SDL_MAJOR_VERSION == 3)
+            case SDL_AUDIO_U8: format = "SDL_AUDIO_U8"; break;
+            case SDL_AUDIO_S8: format = "SDL_AUDIO_S8"; break;
+            case SDL_AUDIO_S16LE: format = "SDL_AUDIO_S16LE"; break;
+            case SDL_AUDIO_S16BE: format = "SDL_AUDIO_S16BE"; break;
+            #else
             case AUDIO_U8: format = "AUDIO_U8"; break;
             case AUDIO_S8: format = "AUDIO_S8"; break;
             case AUDIO_U16LSB: format = "AUDIO_U16LSB"; break;
             case AUDIO_S16LSB: format = "AUDIO_S16LSB"; break;
             case AUDIO_U16MSB: format = "AUDIO_U16MSB"; break;
             case AUDIO_S16MSB: format = "AUDIO_S16MSB"; break;
+            #endif
             default: format = "?!"; break;
         }
         ASS_Message("SDLDrv: audio format: %s\n", format);
@@ -278,7 +347,12 @@ int SDLDrv_PCM_Init(int * mixrate, int * numchannels, int * samplebits, void * i
     // ASS_Message("SDLDrv: actual samples = %d vs spec samples = %d\n", actual.samples, spec.samples);
 
     if (err) {
+        #if (SDL_MAJOR_VERSION < 3)
         SDL_CloseAudio();
+        #else
+        SDL_DestroyAudioStream(AudioStream);
+        AudioStream = NULL;
+        #endif
         return SDLErr_Error;
     } else {
         Initialised = 1;
@@ -327,7 +401,11 @@ int SDLDrv_PCM_BeginPlayback(char *BufferStart, int BufferSize,
     // prime the buffer
     MixCallBack();
 
+    #if (SDL_MAJOR_VERSION < 3)
     SDL_PauseAudio(0);
+    #else
+    SDL_ResumeAudioStreamDevice(AudioStream);
+    #endif
     
     Playing = 1;
     
@@ -340,26 +418,42 @@ void SDLDrv_PCM_StopPlayback(void)
         return;
     }
 
+    #if (SDL_MAJOR_VERSION < 3)
     SDL_PauseAudio(1);
+    #else
+    SDL_PauseAudioStreamDevice(AudioStream);
+    #endif
 	
     Playing = 0;
 }
 
 void SDLDrv_PCM_Lock(void)
 {
+    #if (SDL_MAJOR_VERSION < 3)
     SDL_LockAudio();
+    #else
+    if (!AudioStream) return;
+    SDL_LockAudioStream(AudioStream);
+    #endif
 }
 
 void SDLDrv_PCM_Unlock(void)
 {
+    #if (SDL_MAJOR_VERSION < 3)
     SDL_UnlockAudio();
+    #else
+    if (!AudioStream) return;
+    SDL_UnlockAudioStream(AudioStream);
+    #endif
 }
 
 
 #if (SDL_MAJOR_VERSION == 1)
-static int cdWatchThread(void * v)
+static int cdWatchThread(void * unused)
 {
     CDstatus status;
+
+    (void)unused;
     
     do {
         switch (SDL_SemWaitTimeout(CDWatchKillSem, 500)) {

@@ -3,22 +3,24 @@ on: [ push, pull_request, workflow_dispatch ]
 
 jobs:
   build-linux:
-    name: Linux
+    name: Linux sdl=${{ matrix.sdl_ver }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
+      matrix:
+        sdl_ver: [ 1, 2, 3 ]
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libsdl2-dev libfluidsynth-dev
+          sudo apt-get install -y libsdl1.2-dev libsdl2-dev libsdl3-dev libfluidsynth-dev
       - name: Make
         run: |
           cd "$GITHUB_WORKSPACE"
-          make
+          make USE_SDLVER=${{ matrix.sdl_ver }}
 
   build-windows:
     name: Windows
@@ -28,7 +30,7 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Setup MSVC
         uses: ilammy/msvc-dev-cmd@v1
         with:
@@ -47,9 +49,9 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Cache Xiph artifacts
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: third-party/osx/*.tar.gz
           key: third-party-osx-${{hashfiles('third-party/osx/build.sh')}}

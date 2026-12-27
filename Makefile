@@ -27,6 +27,7 @@ SOURCES=src/drivers.c \
         src/driver_nosound.c \
         src/asssys.c
 
+JFAUDIOLIB_USE_SDLVER?=$(USE_SDLVER)
 include Makefile.shared
 
 ifeq (mingw32,$(findstring mingw32,$(TARGETMACHINE)))
@@ -39,8 +40,20 @@ else
   SOURCES+= src/driver_coreaudio.c
   JFAUDIOLIB_LDFLAGS+= -framework Foundation
  endif
+
  ifneq (0,$(JFAUDIOLIB_HAVE_SDL))
-  JFAUDIOLIB_CPPFLAGS+= -DHAVE_SDL=2 $(shell $(SDL2CONFIG) --cflags)
+  JFAUDIOLIB_CPPFLAGS+= -DHAVE_SDL=$(JFAUDIOLIB_HAVE_SDL)
+  ifeq ($(JFAUDIOLIB_HAVE_SDL),3)
+   JFAUDIOLIB_CPPFLAGS+= $(shell $(PKGCONFIG) --cflags sdl3)
+  else
+   ifeq ($(JFAUDIOLIB_HAVE_SDL),2)
+    JFAUDIOLIB_CPPFLAGS+= $(shell $(PKGCONFIG) --cflags sdl2 || $(SDL2CONFIG) --cflags)
+   else
+    ifeq ($(JFAUDIOLIB_HAVE_SDL),1)
+     JFAUDIOLIB_CPPFLAGS+= $(shell $(PKGCONFIG) --cflags sdl || $(SDL1CONFIG) --cflags)
+    endif
+   endif
+  endif
   ifeq (1,$(JFAUDIOLIB_USE_SDLMIXER))
    JFAUDIOLIB_CPPFLAGS+= -DUSE_SDLMIXER
    SOURCES+= src/driver_sdlmixer.c
@@ -48,6 +61,7 @@ else
    SOURCES+= src/driver_sdl.c
   endif
  endif
+
  ifeq (1,$(JFAUDIOLIB_HAVE_ALSA))
   JFAUDIOLIB_CPPFLAGS+= -DHAVE_ALSA $(shell $(PKGCONFIG) --cflags alsa)
   SOURCES+= src/driver_alsa.c
