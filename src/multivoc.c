@@ -2744,7 +2744,7 @@ static void MV_CalcVolume
    for( volume = 0; volume < 128; volume++ )
       {
       MV_HarshClipTable[ volume ] = 0;
-      MV_HarshClipTable[ volume + 384 ] = 255;
+      MV_HarshClipTable[ volume + 384 ] = (char)255;
       }
    for( volume = 0; volume < 256; volume++ )
       {
